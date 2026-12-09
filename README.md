@@ -27,11 +27,22 @@ npm.cmd run build
 - `src/data/repository.ts`: contrato y almacenamiento local.
 - `src/types.ts`: modelos de recuerdos, álbumes y collages.
 
-## Datos y futura integración
+## Datos e integración
 
-Actualmente los datos se guardan en `localStorage`, solo en el navegador o WebView de esta aplicación. Las fotos seleccionadas se comprimen como JPEG; la cuota de almacenamiento es limitada y se muestra un error si no se puede guardar. No hay servidor, sincronización, copia de seguridad ni conexión a BBDD. Las imágenes de ejemplo requieren conexión. Los collages referencian los recuerdos originales y se renderizan en la aplicación; no son archivos de imagen exportados.
+La aplicación principal requiere iniciar sesión en Supabase y utiliza su base de datos y Storage para guardar recuerdos y fotos. Las fotos seleccionadas se comprimen en el navegador, normalmente como WebP. Las imágenes de ejemplo requieren conexión.
 
-El componente `App` acepta opcionalmente un `PhotoRecordRepository` con los métodos asíncronos `load()` y `save(state)`. Para una BBDD real habrá que implementar ese contrato, gestionar el almacenamiento de fotos, migrar los datos existentes y definir autenticación, permisos y sincronización. Sustituir solo el repositorio no convierte las fotos en archivos remotos automáticamente.
+El componente `App` acepta un `PhotoRecordRepository` que gestiona los recuerdos, los textos y el borrado. También existe un repositorio local en `localStorage`, limitado al navegador o WebView y sin sincronización automática. Los datos locales anteriores no se importan automáticamente a Supabase.
+
+### Recuerdos, collages y personalización
+
+- Puedes editar los textos de bienvenida y cabecera, y personalizar el nombre, descripción, portada y aspecto de cada álbum. Los textos se comparten entre miembros y avisan si otra persona los ha cambiado antes de guardar.
+- El detalle muestra las fotos completas sin recortarlas, también en formato 16:9.
+- Puedes descargar los collages como PNG desde el editor o desde el detalle. Los nuevos collages se guardan además como una imagen PNG independiente, por lo que sobreviven al borrado de las fotos originales.
+- Antes de borrar fotos usadas por collages antiguos sin copia, la aplicación genera y guarda una imagen de cada collage afectado. Si falta una imagen, una URL ha caducado o un servidor externo no permite leerla por CORS, se muestra un error y no se borran los recuerdos.
+- Eliminar un recuerdo requiere confirmación. Eliminar un álbum también elimina todos sus recuerdos, tras confirmar. La limpieza de archivos de Storage se realiza después del borrado; si falla, aparece un aviso para reintentar y la limpieza pendiente persiste.
+- Las recompensas disponibles se pueden editar, activar, desactivar o eliminar. Las recompensas canjeadas conservan su historial.
+
+Algunas operaciones requieren que las imágenes originales y sus permisos sigan disponibles; si la aplicación no puede confirmar una subida o un guardado, puede quedar un archivo temporal en Storage y avisa para revisar el estado antes de reintentar.
 
 El formato y la clave de almacenamiento web de la versión Expo anterior se mantienen, pero `localStorage` pertenece a cada origen (protocolo, dominio y puerto). Si Vite se sirve desde otro origen, o al incluirlo en un WebView de WorkPanel, no verá automáticamente esos datos; hay que migrarlos explícitamente. Los datos nativos de Expo tampoco se migran de forma automática. El prototipo HTML utiliza otro formato y no se importa.
 
@@ -39,10 +50,17 @@ La aplicación todavía **no está integrada** en WorkPanel de escritorio ni en 
 
 ## Supabase (login + base de datos)
 
-1. En Supabase: Authentication > Providers > Email, desactiva el registro libre y crea los dos usuarios a mano.
-2. Ejecuta [supabase/schema.sql](./supabase/schema.sql) en el SQL Editor y añade los dos usuarios a `members` (último bloque del archivo).
-   El archivo se puede volver a ejecutar sin borrar datos: restablece las políticas que define y crea las tablas que falten. No modifica la estructura de tablas que ya existan.
-3. Copia `.env.example` a `.env` y rellena `suprl` con la URL del proyecto y `sup` con la clave `anon` (Project Settings > API). Nunca pongas la contraseña de la base de datos ni la `service_role` en el frontend.
-4. Las fotos se convierten a WebP en el navegador (máx. 1000 px) y se guardan en el bucket privado `photos`.
+Antes de actualizar una instalación existente, haz una copia de seguridad de la base de datos y de los archivos de Storage. Ejecuta cada archivo completo por separado en **Supabase > SQL Editor**, comprueba que termine sin errores y detente si alguno falla:
 
-El indicador de puntos abre el historial y una guía de las acciones disponibles: guardar un recuerdo (+10), guardar un collage de 2 a 4 fotos (+15, sin sumar también los puntos del recuerdo) y completar un plan canjeado (+20). Ambos usuarios contribuyen al mismo saldo; los canjes descuentan su coste de ese saldo.
+1. Solo en un proyecto nuevo, ejecuta [supabase/schema.sql](./supabase/schema.sql). En Supabase > Authentication > Providers > Email desactiva el registro libre; crea los usuarios permitidos en Authentication > Users y añádelos a `members` con el ejemplo al final de ese archivo.
+2. Tanto en instalaciones nuevas como existentes, ejecuta, en este orden:
+   1. [supabase/migracion-puntos.sql](./supabase/migracion-puntos.sql)
+   2. [supabase/migracion-recompensas.sql](./supabase/migracion-recompensas.sql)
+   3. [supabase/migracion-textos.sql](./supabase/migracion-textos.sql)
+   4. [supabase/migracion-borrado.sql](./supabase/migracion-borrado.sql)
+3. Solo después, despliega o ejecuta la nueva versión. La migración de puntos desactiva la antigua función de suma manual y la de borrado exige copias para collages nuevos: durante la actualización, versiones antiguas de la app pueden dejar de funcionar correctamente. No uses simultáneamente versiones anteriores.
+4. Copia `.env.example` a `.env` y rellena `suprl` con la URL del proyecto y `sup` con la clave `anon` (Project Settings > API). Nunca pongas la contraseña de la base de datos ni la `service_role` en el frontend.
+
+Las migraciones se pueden repetir sin volver a puntuar los recuerdos existentes. La última actualiza el bucket privado `photos` para admitir WebP, JPEG y PNG de hasta 8 MiB; las fotos normales se comprimen hasta 1000 px. La migración de puntos habilita Realtime para el saldo si existe la publicación `supabase_realtime`.
+
+El indicador de puntos abre el historial y una guía: guardar un recuerdo suma 10 puntos, guardar un collage de 2 a 4 fotos suma 15 (sin sumar también los del recuerdo) y completar un plan canjeado suma 20. Ambos usuarios contribuyen al mismo saldo; los canjes descuentan su coste. Los puntos por recuerdos y collages se registran en la misma transacción de su creación.

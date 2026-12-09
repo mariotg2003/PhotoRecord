@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { makeId, today, validDate } from "../data/domain";
 import { compressImage } from "../data/images";
 import { POINTS } from "../data/pointsService";
@@ -13,6 +13,7 @@ export default function AddMemory({ onClose, onSave, busy, pointsEnabled = false
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [processing, setProcessing] = useState(false);
+  const memoryId = useRef(makeId());
 
   async function selectFile(file?: File) {
     if (!file) return;
@@ -28,7 +29,7 @@ export default function AddMemory({ onClose, onSave, busy, pointsEnabled = false
     }
     setError("");
     try {
-      await onSave({ id: makeId(), date, location: location.trim(), note: note.trim(), photo });
+      await onSave({ id: memoryId.current, date, location: location.trim(), note: note.trim(), photo });
       onClose();
     } catch (reason) { setError(`No se pudo guardar el recuerdo: ${String(reason)}`); }
   }

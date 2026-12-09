@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import AddMemory from "./components/AddMemory";
+import AppearanceModal from "./components/AppearanceModal";
 import CollageEditor from "./components/CollageEditor";
 import MemoryImage from "./components/MemoryImage";
 import Modal from "./components/Modal";
@@ -7,6 +8,8 @@ import OrganizeAlbum from "./components/OrganizeAlbum";
 import PointsBadgeHeader from "./components/PointsBadgeHeader";
 import RewardsModal from "./components/RewardsModal";
 import { POINTS, type PointsService } from "./data/pointsService";
+import { downloadCollage, renderCollage, renderSavedCollage } from "./data/collageExport";
+import { defaultAppearance, type Appearance } from "./data/appearance";
 import { addMemory, monthName, orderedAlbums } from "./data/domain";
 import { repository, type PhotoRecordRepository } from "./data/repository";
 import { samples } from "./data/samples";
@@ -20,13 +23,34 @@ export default function App({ storage = repository, points, onSignOut }: { stora
   const [data, setData] = useState<PhotoRecordState>(emptyState);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [appearance, setAppearance] = useState<Appearance | null>(null);
+  const [appearanceError, setAppearanceError] = useState("");
+  const [editingAppearance, setEditingAppearance] = useState(false);
+  const [cleanupError, setCleanupError] = useState("");
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const [screen, setScreen] = useState<"home" | "albums">("home");
   const [modal, setModal] = useState<"add" | "collage" | "rewards" | null>(null);
   const [detail, setDetail] = useState<Memory | null>(null);
+  const [detailError, setDetailError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const detailImage = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<AlbumWithMemories | null>(null);
   const albums = useMemo(() => orderedAlbums(data), [data]);
+
+  useEffect(() => {
+    let active = true;
+    storage.loadAppearance().then((value) => { if (active) setAppearance(value); })
+      .catch((reason: unknown) => { if (active) setAppearanceError(`No se pudieron cargar los textos personalizados: ${String(reason)}`); });
+    return () => { active = false; };
+  }, [storage]);
+
+  useEffect(() => {
+    let active = true;
+    storage.cleanupDeletedPhotos().then(() => { if (active) setCleanupError(""); })
+      .catch((reason: unknown) => { if (active) setCleanupError(`Hay archivos pendientes de limpieza: ${String(reason)}`); });
+    return () => { active = false; };
+  }, [storage]);
 
   useEffect(() => {
     let active = true;
@@ -41,9 +65,15 @@ export default function App({ storage = repository, points, onSignOut }: { stora
   useEffect(() => {
     if (!points) return;
     let active = true;
-    points.getBalance().then((value) => { if (active) setBalance(value); })
-      .catch((reason: unknown) => { if (active) setPointsNotice({ message: `No se pudo cargar el saldo compartido: ${String(reason)}`, error: true }); });
-    return () => { active = false; };
+    let request = 0;
+    const refresh = () => {
+      const current = ++request;
+      void points.getBalance().then((value) => { if (active && current === request) setBalance(value); })
+        .catch((reason: unknown) => { if (active && current === request) setPointsNotice({ message: `No se pudo cargar el saldo compartido: ${String(reason)}`, error: true }); });
+    };
+    refresh();
+    const unsubscribe = points.subscribeBalance(refresh, (message) => { if (active) setPointsNotice({ message, error: true }); });
+    return () => { active = false; unsubscribe(); };
   }, [points]);
 
   async function persist(next: PhotoRecordState) {
@@ -54,30 +84,87 @@ export default function App({ storage = repository, points, onSignOut }: { stora
   }
   async function saveMemory(memory: Memory) {
     setPointsNotice(null);
-    await persist(addMemory(data, memory));
+    try { await persist(addMemory(data, memory)); }
+    catch (reason) {
+      try {
+        const latest = await storage.load();
+        setData(latest);
+        if (!latest.memories.some((item) => item.id === memory.id)) throw reason;
+      } catch (reloadError) {
+        if (reloadError === reason) throw reason;
+        setLoadError(`No se pudo comprobar el estado del guardado: ${String(reloadError)}. Reinicia la aplicación.`);
+        throw new Error(`No se pudo confirmar el guardado. Comprueba los recuerdos antes de reintentar. ${String(reason)}`);
+      }
+    }
     if (!points) return;
     const earned = memory.collage ? POINTS.COLLAGE : POINTS.MEMORY;
     try {
-      setBalance(await points.earn(earned, memory.collage ? "Collage creado" : "Recuerdo guardado"));
+      await points.verifyMemoryAward(memory.id, earned);
+      setBalance(await points.getBalance());
       setPointsNotice({ message: `¡Sumáis ${earned} puntos al bote compartido!`, error: false });
     } catch (reason) {
-      setPointsNotice({ message: `El ${memory.collage ? "collage" : "recuerdo"} se ha guardado, pero no se pudo confirmar la suma de puntos. Consulta el historial antes de volver a intentarlo. ${String(reason)}`, error: true });
+      setPointsNotice({ message: `El ${memory.collage ? "collage" : "recuerdo"} se ha guardado, pero no se pudo actualizar el saldo. Consulta el historial antes de volver a intentarlo. ${String(reason)}`, error: true });
     }
   }
   async function saveAlbum(album: Album) { await persist({ ...data, albums: { ...data.albums, [album.id]: album } }); }
+  async function cleanupPhotos() {
+    try { await storage.cleanupDeletedPhotos(); setCleanupError(""); }
+    catch (reason) { setCleanupError(`Hay archivos pendientes de limpieza: ${String(reason)}`); }
+  }
+  async function deleteItems(ids: string[], albumId: string | null) {
+    if (saving.current) throw new Error("Ya hay un guardado en curso.");
+    saving.current = true; setBusy(true);
+    let deleted = false;
+    try {
+      let current = await storage.load();
+      const selected = new Set(ids);
+      if (ids.some((id) => !current.memories.some((memory) => memory.id === id))) throw new Error("Los recuerdos han cambiado. Recarga antes de borrar.");
+      const dependent = current.memories.filter((memory) => !selected.has(memory.id) && memory.collage && !memory.photo &&
+        memory.collage.photoIds.some((id) => selected.has(id)));
+      for (const memory of dependent) {
+        if (!memory.collage) continue;
+        const png = await renderSavedCollage(memory.collage, current.memories);
+        await storage.saveCollageSnapshot(memory.id, memory.collage, png);
+        current = await storage.load();
+      }
+      await storage.deleteMemories(ids, albumId);
+      deleted = true;
+      setData(await storage.load());
+      await cleanupPhotos();
+    } catch (reason) {
+      try { setData(await storage.load()); }
+      catch (reloadError) { setLoadError(`No se pudo actualizar el estado tras el borrado: ${String(reloadError)}. Reinicia la aplicación.`); }
+      if (deleted) throw new Error(`Los recuerdos se borraron, pero no se pudo actualizar la vista. Comprueba los datos antes de reintentar. ${String(reason)}`);
+      throw new Error(`No se pudo confirmar el borrado. Comprueba los datos antes de reintentar. ${String(reason)}`);
+    } finally { saving.current = false; setBusy(false); }
+  }
+  async function downloadDetail() {
+    if (!detail?.collage || !detailImage.current || exporting) return;
+    setExporting(true); setDetailError("");
+    try {
+      if (!detail.photo && detail.collage.photoIds.some((id) => !data.memories.some((memory) => memory.id === id && memory.photo))) {
+        throw new Error("Falta alguna de las fotos originales del collage.");
+      }
+      downloadCollage(await renderCollage(detailImage.current), detail.date);
+    } catch (reason) { setDetailError(`No se pudo descargar el collage: ${String(reason)}`); }
+    finally { setExporting(false); }
+  }
   const ready = !loading && !loadError;
+  const text = appearance ?? defaultAppearance;
 
   return <div className="photorecord">
     <div className="pr-app">
       <header className="pr-header">
         <div className="pr-brand-icon" aria-hidden="true">▣</div>
-        <div className="pr-brand"><strong>PhotoRecord</strong><small>TU DIARIO DE MOMENTOS</small></div>
+        <div className="pr-brand"><strong>{text.brand}</strong><small>{text.headerSubtitle}</small></div>
         {points && <PointsBadgeHeader service={points} balance={balance} onOpenRewards={() => setModal("rewards")} />}
-        <button type="button" className="pr-icon-button" aria-label="Crear collage" disabled={!ready} onClick={() => setModal("collage")}>✧</button>
+        <button type="button" className="pr-collage-button" disabled={!ready} onClick={() => setModal("collage")}><span aria-hidden="true">✧</span> Crear collage</button>
         {onSignOut && <button type="button" className="pr-icon-button" aria-label="Cerrar sesión" onClick={onSignOut}>⏻</button>}
       </header>
       <main className="pr-content">
         <div className="pr-content-inner">
+        {cleanupError && <p className="pr-error" role="alert">{cleanupError} <button type="button" onClick={() => void cleanupPhotos()}>Reintentar limpieza</button></p>}
+        {appearanceError && <p className="pr-error" role="alert">{appearanceError} Reinicia la aplicación para volver a intentarlo.</p>}
         {pointsNotice && <div className={pointsNotice.error ? "pr-error" : "pr-points-notice"} role={pointsNotice.error ? "alert" : "status"}>
           {pointsNotice.message} <button type="button" onClick={() => setPointsNotice(null)} aria-label="Cerrar aviso">✕</button>
         </div>}
@@ -86,9 +173,10 @@ export default function App({ storage = repository, points, onSignOut }: { stora
             {screen === "home" && <>
               <div className="pr-home">
                 <div className="pr-home-copy">
-                  <p className="pr-eyebrow"><span /> TU RINCÓN ESPECIAL</p>
-                  <h1 className="pr-heading">La vida está hecha<br />de <em>momentos.</em></h1>
-                  <p className="pr-intro">Guarda las pequeñas historias que merecen quedarse contigo para siempre.</p>
+                  <p className="pr-eyebrow"><span /> {text.eyebrow}</p>
+                  <h1 className="pr-heading">{text.heading}<br /><em>{text.headingHighlight}</em></h1>
+                  <p className="pr-intro">{text.intro}</p>
+                  <button type="button" className="pr-text-button" disabled={!appearance} onClick={() => setEditingAppearance(true)}>Personalizar textos</button>
                 </div>
                 <div className="pr-hero">
                   <div className="pr-hero-content"><small>UN LUGAR PARA RECORDAR</small><h2>Cada foto,<br />una historia ♡</h2><p>Colecciona lo bonito de cada día.</p><button type="button" onClick={() => setModal("add")}>Crear recuerdo <span>→</span></button></div>
@@ -107,7 +195,7 @@ export default function App({ storage = repository, points, onSignOut }: { stora
                     <div className="pr-album-info"><h3>{album.emoji} {album.name} {album.favorite && <span title="Destacado">★</span>}</h3><p>{album.description || `${album.memories.length} ${album.memories.length === 1 ? "recuerdo guardado" : "recuerdos guardados"}`}</p></div>
                     <button className="pr-icon-button" aria-label={`Organizar ${album.name}`} onClick={() => setEditing(album)}>···</button>
                   </div>
-                  <div className="pr-memory-grid">{album.memories.map((memory) => <button type="button" className="pr-memory-tile" key={memory.id} aria-label={`Abrir recuerdo ${memory.location}`} onClick={() => setDetail(memory)}>
+                  <div className="pr-memory-grid">{album.memories.map((memory) => <button type="button" className="pr-memory-tile" key={memory.id} aria-label={`Abrir recuerdo ${memory.location}`} onClick={() => { setDetailError(""); setDetail(memory); }}>
                     <MemoryImage memory={memory} memories={data.memories} /><span>{memory.location}</span>{memory.collage && <b aria-label="Collage">▦</b>}
                   </button>)}</div>
                 </article>;
@@ -124,9 +212,18 @@ export default function App({ storage = repository, points, onSignOut }: { stora
       {modal === "add" && <AddMemory busy={busy} pointsEnabled={!!points} onClose={() => setModal(null)} onSave={saveMemory} />}
       {modal === "collage" && <CollageEditor busy={busy} pointsEnabled={!!points} onClose={() => setModal(null)} memories={data.memories} onSave={saveMemory} />}
       {modal === "rewards" && points && <RewardsModal service={points} balance={balance} onBalance={setBalance} onClose={() => setModal(null)} />}
-      {editing && <OrganizeAlbum album={editing} memories={data.memories} busy={busy} onClose={() => setEditing(null)} onSave={saveAlbum} />}
-      {detail && <Modal title="Un momento especial" subtitle={monthName(detail.date.slice(0, 7))} onClose={() => setDetail(null)}>
-        <div className="pr-detail"><MemoryImage memory={detail} memories={data.memories} className="pr-detail-image" /><h3>⌖ {detail.location}</h3><p className="pr-helper">{detail.date.split("-").reverse().join(" / ")}</p><p>{detail.note}</p></div>
+      {editingAppearance && appearance && <AppearanceModal initial={appearance} shared={!!points} onClose={() => setEditingAppearance(false)} onSave={async (next) => setAppearance(await storage.saveAppearance(appearance.revision, next))} />}
+      {editing && <OrganizeAlbum album={editing} memories={data.memories} busy={busy} onClose={() => setEditing(null)} onSave={saveAlbum} onDelete={() => deleteItems(editing.memories.map((memory) => memory.id), editing.id)} />}
+      {detail && <Modal title="Un momento especial" subtitle={monthName(detail.date.slice(0, 7))} onClose={() => setDetail(null)} busy={exporting || busy}>
+        <div className="pr-detail"><div ref={detailImage}><MemoryImage memory={detail} memories={data.memories} className={detail.collage ? "pr-detail-image" : "pr-detail-photo"} /></div><h3>⌖ {detail.location}</h3><p className="pr-helper">{detail.date.split("-").reverse().join(" / ")}</p><p>{detail.note}</p>
+          {detailError && <p className="pr-error" role="alert">{detailError}</p>}
+          {detail.collage && <button type="button" className="pr-secondary-button" disabled={exporting || busy} onClick={() => void downloadDetail()}>{exporting ? "Preparando imagen..." : "Descargar collage en PNG"}</button>}
+          <button type="button" className="pr-danger-button" disabled={busy || exporting} onClick={() => {
+            if (!window.confirm("Se eliminará este recuerdo. Los collages que lo usan se conservarán. ¿Continuar?")) return;
+            setDetailError("");
+            void deleteItems([detail.id], null).then(() => setDetail(null)).catch((reason: unknown) => setDetailError(`No se pudo borrar el recuerdo: ${String(reason)}`));
+          }}>{busy ? "Eliminando..." : "Eliminar recuerdo"}</button>
+        </div>
       </Modal>}
     </div>
   </div>;

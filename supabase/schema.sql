@@ -20,8 +20,8 @@ create table if not exists public.albums (
   created_at timestamptz not null default now()
 );
 
--- 3) Recuerdos: foto en Storage (photo_path) o URL externa (photo_url); los collages
---    no tienen foto propia y guardan su configuración en el JSON "collage".
+-- 3) Recuerdos: foto en Storage (photo_path) o URL externa (photo_url).
+--    Los collages nuevos guardan además una copia PNG y su configuración en "collage".
 create table if not exists public.memories (
   id uuid primary key,
   date date not null,
@@ -54,13 +54,42 @@ create policy "members all memories" on public.memories for all to authenticated
 
 -- Permisos de tabla para el rol de la API (RLS decide después quién ve qué)
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.albums, public.memories to authenticated;
+grant select, insert, update on public.albums, public.memories to authenticated;
+revoke delete on public.albums, public.memories from authenticated;
 grant select on public.members to authenticated;
 grant execute on function public.is_member() to authenticated;
 
--- 4) Bucket privado para las fotos WebP
+-- Textos compartidos con revisión optimista para evitar sobrescrituras.
+create table if not exists public.appearance (
+  id boolean primary key default true check (id),
+  revision bigint not null default 0,
+  brand text not null default 'PhotoRecord',
+  header_subtitle text not null default 'TU DIARIO DE MOMENTOS',
+  eyebrow text not null default 'TU RINCÓN ESPECIAL',
+  heading text not null default 'La vida está hecha de',
+  heading_highlight text not null default 'momentos.',
+  intro text not null default 'Guarda las pequeñas historias que merecen quedarse contigo para siempre.'
+);
+insert into public.appearance (id) values (true) on conflict (id) do nothing;
+alter table public.appearance enable row level security;
+drop policy if exists "members read appearance" on public.appearance;
+drop policy if exists "members update appearance" on public.appearance;
+create policy "members read appearance" on public.appearance for select to authenticated using (public.is_member());
+create policy "members update appearance" on public.appearance for update to authenticated using (public.is_member()) with check (public.is_member());
+grant select, update on public.appearance to authenticated;
+create or replace function public.advance_appearance_revision() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  new.revision := old.revision + 1;
+  return new;
+end $$;
+drop trigger if exists appearance_revision on public.appearance;
+create trigger appearance_revision before update on public.appearance
+  for each row execute function public.advance_appearance_revision();
+
+-- 4) Bucket privado para fotos y copias PNG de collages
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('photos', 'photos', false, 2097152, array['image/webp','image/jpeg'])
+values ('photos', 'photos', false, 8388608, array['image/webp','image/jpeg','image/png'])
 on conflict (id) do nothing;
 
 drop policy if exists "members read photos" on storage.objects;
@@ -89,8 +118,11 @@ create table if not exists public.point_transactions (
   amount int not null,
   reason text not null,
   type varchar(20) not null check (type in ('EARN', 'REDEEM', 'BONUS')),
+  source_memory_id uuid,
   created_at timestamptz not null default now()
 );
+alter table public.point_transactions add column if not exists source_memory_id uuid;
+create unique index if not exists point_transactions_memory_once on public.point_transactions (source_memory_id) where source_memory_id is not null;
 create index if not exists point_transactions_created_idx on public.point_transactions (created_at desc);
 
 create table if not exists public.rewards (
@@ -101,10 +133,12 @@ create table if not exists public.rewards (
   tier int not null check (tier in (1, 2, 3)),
   icon varchar(10) default '🎁',
   status varchar(20) not null default 'AVAILABLE' check (status in ('AVAILABLE', 'PENDING', 'COMPLETED')),
+  active boolean not null default true,
   redeemed_by uuid references auth.users (id) on delete set null,
   redeemed_at timestamptz,
   completed_at timestamptz
 );
+alter table public.rewards add column if not exists active boolean not null default true;
 
 alter table public.shared_points enable row level security;
 alter table public.point_transactions enable row level security;
@@ -115,26 +149,47 @@ drop policy if exists "members read shared_points" on public.shared_points;
 drop policy if exists "members read point_transactions" on public.point_transactions;
 drop policy if exists "members read rewards" on public.rewards;
 drop policy if exists "members insert rewards" on public.rewards;
+drop policy if exists "members update available rewards" on public.rewards;
+drop policy if exists "members delete available rewards" on public.rewards;
 create policy "members read shared_points" on public.shared_points for select to authenticated using (public.is_member());
 create policy "members read point_transactions" on public.point_transactions for select to authenticated using (public.is_member());
 create policy "members read rewards" on public.rewards for select to authenticated using (public.is_member());
 create policy "members insert rewards" on public.rewards for insert to authenticated
   with check (public.is_member() and status = 'AVAILABLE');
+create policy "members update available rewards" on public.rewards for update to authenticated
+  using (public.is_member() and status = 'AVAILABLE')
+  with check (public.is_member() and status = 'AVAILABLE');
+create policy "members delete available rewards" on public.rewards for delete to authenticated
+  using (public.is_member() and status = 'AVAILABLE');
 grant select on public.shared_points, public.point_transactions, public.rewards to authenticated;
-grant insert on public.rewards to authenticated;
+grant insert, update, delete on public.rewards to authenticated;
 
-create or replace function public.add_points(p_amount int, p_reason text, p_type text default 'EARN')
-returns int language plpgsql security definer set search_path = public as $$
-declare v_total int;
+create or replace function public.credit_memory_points()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_amount int; v_reason text;
 begin
   if not public.is_member() then raise exception 'No autorizado'; end if;
-  if p_amount <= 0 or p_type not in ('EARN', 'BONUS') then raise exception 'Puntos no válidos'; end if;
-  update public.shared_points set total_points = total_points + p_amount, updated_at = now()
-    where id = (select id from public.shared_points limit 1)
-    returning total_points into v_total;
+  v_amount := case when new.collage is null then 10 else 15 end;
+  v_reason := case when new.collage is null then 'Recuerdo guardado' else 'Collage creado' end;
+  update public.shared_points set total_points = total_points + v_amount, updated_at = now()
+    where id = (select id from public.shared_points limit 1);
   if not found then raise exception 'No existe el saldo compartido'; end if;
-  insert into public.point_transactions (user_id, amount, reason, type) values (auth.uid(), p_amount, p_reason, p_type);
-  return v_total;
+  insert into public.point_transactions (user_id, amount, reason, type, source_memory_id)
+    values (auth.uid(), v_amount, v_reason, 'EARN', new.id);
+  return new;
+end $$;
+
+drop trigger if exists memory_points on public.memories;
+create trigger memory_points after insert on public.memories
+  for each row execute function public.credit_memory_points();
+revoke execute on function public.credit_memory_points() from public, anon, authenticated;
+
+-- Una instalación anterior puede tener la función de puntos manuales.
+do $$
+begin
+  if to_regprocedure('public.add_points(integer,text,text)') is not null then
+    revoke execute on function public.add_points(int, text, text) from public, anon, authenticated;
+  end if;
 end $$;
 
 create or replace function public.redeem_reward(p_reward_id uuid)
@@ -142,7 +197,7 @@ returns int language plpgsql security definer set search_path = public as $$
 declare v_reward public.rewards; v_total int;
 begin
   if not public.is_member() then raise exception 'No autorizado'; end if;
-  select * into v_reward from public.rewards where id = p_reward_id and status = 'AVAILABLE' for update;
+  select * into v_reward from public.rewards where id = p_reward_id and status = 'AVAILABLE' and active for update;
   if not found then raise exception 'La recompensa ya no está disponible'; end if;
   update public.shared_points set total_points = total_points - v_reward.points_cost, updated_at = now()
     where total_points >= v_reward.points_cost returning total_points into v_total;
@@ -170,7 +225,7 @@ begin
   return v_total;
 end $$;
 
-grant execute on function public.add_points(int, text, text), public.redeem_reward(uuid), public.complete_reward(uuid) to authenticated;
+grant execute on function public.redeem_reward(uuid), public.complete_reward(uuid) to authenticated;
 
 -- Catálogo inicial
 insert into public.rewards (title, description, points_cost, tier, icon)

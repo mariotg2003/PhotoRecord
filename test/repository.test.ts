@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { repository } from "../src/data/repository";
+import { defaultAppearance } from "../src/data/appearance";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,5 +25,19 @@ describe("repositorio local", () => {
   it("propaga errores al guardar", async () => {
     vi.stubGlobal("localStorage", { setItem: vi.fn(() => { throw new Error("cuota"); }) });
     await expect(repository.save({ albums: {}, memories: [] })).rejects.toThrow("cuota");
+  });
+
+  it("guarda los textos y rechaza una edición basada en una revisión antigua", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value)
+    });
+    const current = await repository.loadAppearance();
+    expect(current).toEqual(defaultAppearance);
+    const saved = await repository.saveAppearance(current.revision, { ...current, brand: "Nuevo nombre" });
+    expect((await repository.loadAppearance()).brand).toBe("Nuevo nombre");
+    await expect(repository.saveAppearance(current.revision, current)).rejects.toThrow("han cambiado");
+    expect(saved.revision).toBe(1);
   });
 });

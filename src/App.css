@@ -17,12 +17,14 @@
 .photorecord button:disabled { cursor: not-allowed; opacity: .55; }
 .photorecord button:focus-visible, .photorecord input:focus-visible, .photorecord textarea:focus-visible, .photorecord select:focus-visible { outline: 3px solid #c98d9b; outline-offset: 2px; }
 .pr-app { display: flex; flex-direction: column; width: min(100%, 540px); height: 100dvh; margin: auto; background: var(--pr-cream); overflow: hidden; }
-.pr-header { display: flex; align-items: center; gap: 11px; flex: none; padding: max(14px, env(safe-area-inset-top)) 22px 14px; border-bottom: 1px solid var(--pr-line); }
+.pr-header { display: flex; flex-wrap: wrap; align-items: center; gap: 11px; flex: none; padding: max(14px, env(safe-area-inset-top)) 22px 14px; border-bottom: 1px solid var(--pr-line); }
 .pr-brand-icon { width: 41px; height: 41px; display: grid; place-items: center; border-radius: 15px; color: var(--pr-dark); background: var(--pr-rose); font-size: 24px; }
-.pr-brand { flex: 1; }
+.pr-brand { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pr-brand strong { display: block; font-size: 19px; letter-spacing: -.8px; }
 .pr-brand small { display: block; margin-top: 2px; color: var(--pr-muted); font-size: 8px; font-weight: 700; letter-spacing: 1.4px; }
-.pr-icon-button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 15px; color: var(--pr-ink); background: #f5eeeb; font-size: 23px !important; }
+.pr-icon-button { display: grid; flex: none; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 15px; color: var(--pr-ink); background: #f5eeeb; font-size: 23px !important; }
+.pr-collage-button { flex: none; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 15px; color: #fff; background: var(--pr-dark); font-size: 12px !important; font-weight: 700 !important; }
+.pr-collage-button span { font-size: 18px; }
 .pr-content { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 27px 22px 30px; }
 .pr-content-inner { max-width: 1350px; margin: 0 auto; }
 .pr-content-inner > * + * { margin-top: 18px; }
@@ -35,6 +37,7 @@
 .pr-heading { margin-bottom: 0; font: 700 34px/1.18 Georgia, serif; letter-spacing: -1.5px; }
 .pr-heading em { color: var(--pr-accent); }
 .pr-intro { margin-top: 11px; max-width: 350px; color: var(--pr-muted); font-size: 14px; line-height: 1.6; }
+.pr-text-button { min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: var(--pr-dark); font-size: 13px !important; font-weight: 700 !important; text-decoration: underline; }
 .pr-hero { position: relative; display: flex; height: 195px; gap: 10px; padding: 19px; overflow: hidden; border-radius: 24px; background: #f5e0df; }
 .pr-hero-content { flex: 1; min-width: 0; align-self: center; z-index: 1; }
 .pr-hero-content small { color: #a9747d; font-size: 8px; font-weight: 800; letter-spacing: 1.2px; }
@@ -94,6 +97,8 @@
 .pr-sheet-content { overflow-y: auto; overscroll-behavior: contain; padding: 22px 22px max(32px, env(safe-area-inset-bottom)); }
 .pr-form { display: flex; flex-direction: column; gap: 16px; }
 .pr-button { min-height: 48px; padding: 13px 18px; border: 0; border-radius: 15px; color: white; background: var(--pr-accent); font-size: 14px !important; font-weight: 800 !important; }
+.pr-secondary-button { min-height: 48px; padding: 13px 18px; border: 1px solid var(--pr-accent); border-radius: 15px; color: var(--pr-dark); background: white; font-size: 14px !important; font-weight: 800 !important; }
+.pr-danger-button { min-height: 48px; padding: 13px 18px; border: 1px solid #91484c; border-radius: 15px; color: #91484c; background: white; font-size: 14px !important; font-weight: 800 !important; }
 .pr-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; color: #8c7d80; font-size: 10px; font-weight: 800; letter-spacing: 1px; }
 .pr-label { margin: 0 0 8px; color: #8c7d80; font-size: 10px; font-weight: 800; letter-spacing: 1px; }
 .pr-field input:not([type="range"]), .pr-field textarea, .pr-field select { width: 100%; min-width: 0; min-height: 47px; padding: 11px 13px; border: 1px solid var(--pr-line); border-radius: 13px; color: var(--pr-ink); background: white; font-size: 14px; font-weight: 400; letter-spacing: normal; }
@@ -117,6 +122,8 @@
 .pr-error { margin: 0; padding: 12px; border-radius: 12px; color: #91484c; background: #fae9e8; font-size: 12px; line-height: 1.5; }
 .pr-detail { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.6; }
 .pr-detail-image { width: 100%; height: auto; aspect-ratio: 1; border-radius: 18px; }
+.pr-detail-photo { width: 100%; height: auto; border-radius: 18px; }
+.pr-detail-photo > img { height: auto; object-fit: contain; }
 .pr-detail h3, .pr-detail p { margin: 0; }.pr-detail h3 { font-size: 16px; }
 .pr-preview-label { display: flex; justify-content: space-between; align-items: center; }.pr-preview-label .pr-label { margin: 0; }
 .pr-collage-preview { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: 18px; background: var(--pr-rose); color: var(--pr-muted); font-size: 12px; text-align: center; }
@@ -174,7 +181,7 @@
 .pr-login-card .pr-brand-icon { margin: 0 auto; }
 .pr-login-card .pr-field { text-align: left; }
 
-.pr-points-badge { height: 42px; padding: 0 12px; border: 0; border-radius: 15px; color: var(--pr-ink); background: #f5eeeb; font-weight: 700; font-size: 13px; cursor: pointer; }
+.pr-points-badge { flex: none; height: 42px; padding: 0 12px; border: 0; border-radius: 15px; color: var(--pr-ink); background: #f5eeeb; font-weight: 700; font-size: 13px; cursor: pointer; }
 .pr-points-list, .pr-reward-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .pr-points-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: #f5eeeb; font-size: 13px; }
 .pr-points-list small { display: block; opacity: .6; }
@@ -185,6 +192,8 @@
 .pr-tabs button.pr-active { background: var(--pr-ink); color: #fff; }
 .pr-reward { display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: center; padding: 12px; border-radius: 16px; background: #f5eeeb; }
 .pr-reward .pr-button { grid-column: 1 / -1; }
+.pr-reward-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-reward-actions button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--pr-line); border-radius: 12px; color: var(--pr-dark); background: white; }
 .pr-reward-icon { font-size: 28px; }
 .pr-points-guide { margin: 10px 0; }
 .pr-points-guide li b { white-space: nowrap; }

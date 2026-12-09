@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { downloadCollage, renderCollage } from "../data/collageExport";
 import { makeId, today } from "../data/domain";
 import { POINTS } from "../data/pointsService";
 import type { Collage, CollageAlign, CollageFont, CollageLayout, CollagePattern, Memory } from "../types";
@@ -26,7 +27,19 @@ export default function CollageEditor({ memories, onClose, onSave, busy, pointsE
   const [location, setLocation] = useState("Collage especial");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
-  const photos = memories.filter((memory) => memory.photo);
+  const [exporting, setExporting] = useState(false);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const rendering = useRef(false);
+  const memoryId = useRef(makeId());
+  const photos = memories.filter((memory) => memory.photo && !memory.collage);
+
+  async function download() {
+    if (!previewRef.current || rendering.current || busy) return;
+    rendering.current = true; setExporting(true); setError("");
+    try { downloadCollage(await renderCollage(previewRef.current), today()); }
+    catch (reason) { setError(`No se pudo descargar el collage: ${String(reason)}`); }
+    finally { rendering.current = false; setExporting(false); }
+  }
 
   function toggle(id: string) {
     if (config.photoIds.includes(id)) {
@@ -37,18 +50,24 @@ export default function CollageEditor({ memories, onClose, onSave, busy, pointsE
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (rendering.current || busy) return;
     if (config.photoIds.length < 2) { setError("Selecciona al menos dos fotos."); return; }
     if (!location.trim()) { setError("Escribe una ubicación para el collage."); return; }
+    if (!previewRef.current) { setError("No se encontró la vista previa del collage."); return; }
+    rendering.current = true; setExporting(true);
     try {
-      await onSave({ id: makeId(), date: today(), location: location.trim(), note: note.trim() || config.text.trim() || `Collage con ${config.photoIds.length} recuerdos.`, collage: config });
+      const photo = await renderCollage(previewRef.current);
+      await onSave({ id: memoryId.current, date: today(), location: location.trim(), note: note.trim() || config.text.trim() || `Collage con ${config.photoIds.length} recuerdos.`, photo, collage: config });
       onClose();
     } catch (reason) { setError(`No se pudo guardar el collage: ${String(reason)}`); }
+    finally { rendering.current = false; setExporting(false); }
   }
-  return <Modal title="Crear collage" subtitle="Junta tus momentos favoritos en uno solo." onClose={onClose} busy={busy}>
+  return <Modal title="Crear collage" subtitle="Junta tus momentos favoritos en uno solo." onClose={onClose} busy={busy || exporting}>
     <form className="pr-form" onSubmit={(event) => void submit(event)}>
       {error && <p className="pr-error" role="alert">{error}</p>}
       <div className="pr-preview-label"><span className="pr-label">VISTA PREVIA</span><span className="pr-helper">{config.photoIds.length} / 4 fotos</span></div>
-      <div className="pr-collage-preview">{config.photoIds.length ? <CollageImage collage={config} memories={memories} /> : <p>Selecciona al menos dos fotos</p>}</div>
+      <div className="pr-collage-preview" ref={previewRef}>{config.photoIds.length ? <CollageImage collage={config} memories={memories} /> : <p>Selecciona al menos dos fotos</p>}</div>
+      <button type="button" className="pr-secondary-button" disabled={busy || exporting || config.photoIds.length < 2} onClick={() => void download()}>{exporting ? "Preparando imagen..." : "Descargar collage en PNG"}</button>
       <div><p className="pr-label">ELIGE ENTRE 2 Y 4 FOTOS</p>
         {photos.length < 2 && <p className="pr-helper">Añade al menos dos recuerdos con foto para crear un collage.</p>}
         <div className="pr-thumbnails">{photos.map((memory) => <button key={memory.id} type="button" aria-label={`Seleccionar ${memory.location}`} aria-pressed={config.photoIds.includes(memory.id)} className={config.photoIds.includes(memory.id) ? "pr-selected" : ""} onClick={() => toggle(memory.id)}>
@@ -71,7 +90,7 @@ export default function CollageEditor({ memories, onClose, onSave, busy, pointsE
       <label className="pr-field">UBICACIÓN<input value={location} onChange={(event) => setLocation(event.target.value)} required /></label>
       <label className="pr-field">NOTA<input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Una nota para tu collage..." /></label>
       {pointsEnabled && <p className="pr-helper">🪙 Al guardar este collage: +{POINTS.COLLAGE} puntos compartidos (no se suman también los del recuerdo).</p>}
-      <button className="pr-button" disabled={busy || config.photoIds.length < 2}>{busy ? "Guardando..." : "Guardar collage"}</button>
+      <button className="pr-button" disabled={busy || exporting || config.photoIds.length < 2}>{busy ? "Guardando..." : "Guardar collage"}</button>
     </form>
   </Modal>;
 }

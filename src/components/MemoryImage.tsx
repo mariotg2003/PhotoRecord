@@ -22,8 +22,8 @@ function CollageImage({ collage, memories }: { collage: Collage; memories: Memor
 
 export default function MemoryImage({ memory, memories, className = "" }: { memory?: Memory; memories: Memory[]; className?: string }) {
   return <div className={`pr-memory-image ${className}`}>
-    {memory?.collage ? <CollageImage collage={memory.collage} memories={memories} /> :
-      memory?.photo ? <img src={memory.photo} alt="" /> : null}
+    {memory?.photo ? <img src={memory.photo} alt="" /> :
+      memory?.collage ? <CollageImage collage={memory.collage} memories={memories} /> : null}
   </div>;
 }
 

@@ -1,11 +1,18 @@
 import type { Collage, PhotoRecordState } from "../types";
-import { validDate } from "./domain";
+import { removeMemories, validDate } from "./domain";
+import { defaultAppearance, isAppearance, type Appearance } from "./appearance";
 
 const KEY = "@photorecord/v1";
+const APPEARANCE_KEY = "@photorecord/appearance/v1";
 
 export interface PhotoRecordRepository {
   load(): Promise<PhotoRecordState>;
   save(data: PhotoRecordState): Promise<void>;
+  loadAppearance(): Promise<Appearance>;
+  saveAppearance(expected: number, data: Appearance): Promise<Appearance>;
+  saveCollageSnapshot(id: string, expected: Collage, png: string): Promise<void>;
+  deleteMemories(ids: string[], albumId: string | null): Promise<void>;
+  cleanupDeletedPhotos(): Promise<void>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -44,5 +51,35 @@ export const repository: PhotoRecordRepository = {
   },
   async save(data) {
     localStorage.setItem(KEY, JSON.stringify(data));
+  },
+  async loadAppearance() {
+    const raw = localStorage.getItem(APPEARANCE_KEY);
+    if (raw === null) return { ...defaultAppearance };
+    const value: unknown = JSON.parse(raw);
+    if (!isAppearance(value)) throw new Error("Los textos guardados no tienen un formato válido.");
+    return value;
+  },
+  async saveAppearance(expected, data) {
+    const current = await this.loadAppearance();
+    if (current.revision !== expected) throw new Error("Los textos han cambiado. Recarga antes de guardar.");
+    const next = { ...data, revision: expected + 1 };
+    if (!isAppearance(next)) throw new Error("Los textos no son válidos.");
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
+    return next;
+  },
+  async saveCollageSnapshot(id, expected, png) {
+    if (!png.startsWith("data:image/png;base64,")) throw new Error("La copia del collage no es PNG.");
+    const state = await this.load();
+    const memory = state.memories.find((item) => item.id === id);
+    if (!memory || memory.photo || JSON.stringify(memory.collage) !== JSON.stringify(expected)) {
+      throw new Error("El collage ha cambiado. Recarga antes de borrar.");
+    }
+    await this.save({ ...state, memories: state.memories.map((item) => item.id === id ? { ...item, photo: png } : item) });
+  },
+  async deleteMemories(ids, albumId) {
+    await this.save(removeMemories(await this.load(), ids, albumId));
+  },
+  async cleanupDeletedPhotos() {
+    // Los archivos locales están contenidos en los datos del navegador.
   }
 };

@@ -33,6 +33,25 @@ export function addMemory(state: PhotoRecordState, memory: Memory): PhotoRecordS
   return { ...state, albums: { ...state.albums, [key]: album }, memories: [memory, ...state.memories] };
 }
 
+export function removeMemories(state: PhotoRecordState, ids: string[], albumId: string | null): PhotoRecordState {
+  const selected = new Set(ids);
+  if (!ids.length || selected.size !== ids.length || ids.some((id) => !state.memories.some((memory) => memory.id === id))) {
+    throw new Error("Los recuerdos han cambiado. Recarga antes de borrar.");
+  }
+  if (albumId && (state.memories.some((memory) => monthKey(memory.date) === albumId && !selected.has(memory.id)) ||
+    state.memories.some((memory) => selected.has(memory.id) && monthKey(memory.date) !== albumId))) {
+    throw new Error("El álbum ha cambiado. Recarga antes de borrar.");
+  }
+  if (state.memories.some((memory) => !selected.has(memory.id) && memory.collage && !memory.photo &&
+    memory.collage.photoIds.some((id) => selected.has(id)))) {
+    throw new Error("Hay collages sin copia de imagen. No se han borrado los recuerdos.");
+  }
+  const albums = Object.fromEntries(Object.entries(state.albums)
+    .filter(([id]) => id !== albumId)
+    .map(([id, album]) => [id, selected.has(album.coverId) ? { ...album, coverId: "" } : album]));
+  return { albums, memories: state.memories.filter((memory) => !selected.has(memory.id)) };
+}
+
 export function orderedAlbums(state: PhotoRecordState): AlbumWithMemories[] {
   return Object.values(state.albums).map((album) => ({
     ...album,

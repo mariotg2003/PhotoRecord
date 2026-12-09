@@ -5,8 +5,8 @@ import Modal from "./Modal";
 
 const colors: [AlbumColor, string][] = [["rose", "Rosa"], ["sky", "Cielo"], ["amber", "Ámbar"], ["violet", "Lavanda"], ["emerald", "Menta"], ["slate", "Gris"]];
 
-export default function OrganizeAlbum({ album, memories, onClose, onSave, busy }: {
-  album: AlbumWithMemories; memories: Memory[]; onClose: () => void; onSave: (album: Album) => Promise<void>; busy: boolean;
+export default function OrganizeAlbum({ album, memories, onClose, onSave, onDelete, busy }: {
+  album: AlbumWithMemories; memories: Memory[]; onClose: () => void; onSave: (album: Album) => Promise<void>; onDelete: () => Promise<void>; busy: boolean;
 }) {
   const [draft, setDraft] = useState<Album>(album);
   const [error, setError] = useState("");
@@ -34,6 +34,10 @@ export default function OrganizeAlbum({ album, memories, onClose, onSave, busy }
       </div></div>
       <label className="pr-favorite"><span><strong>Destacar álbum</strong><small>Aparecerá primero en tu colección</small></span><input type="checkbox" checked={draft.favorite} onChange={(event) => setDraft({ ...draft, favorite: event.target.checked })} /></label>
       <button className="pr-button" disabled={busy}>{busy ? "Guardando..." : "Guardar cambios"}</button>
+      <button type="button" className="pr-danger-button" disabled={busy} onClick={() => {
+        if (!window.confirm(`Se eliminará «${album.name}» y sus ${album.memories.length} recuerdos. Los collages de otros álbumes se conservarán. ¿Continuar?`)) return;
+        void onDelete().then(onClose).catch((reason: unknown) => setError(`No se pudo borrar el álbum: ${String(reason)}`));
+      }}>Eliminar álbum y recuerdos</button>
     </form>
   </Modal>;
 }
