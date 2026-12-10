@@ -29,7 +29,9 @@ function isState(value: unknown): value is PhotoRecordState {
     value.memories.every((memory: unknown) => isRecord(memory) && typeof memory.id === "string" &&
       typeof memory.date === "string" && validDate(memory.date) && typeof memory.location === "string" &&
       typeof memory.note === "string" && (typeof memory.photo === "string" || isCollage(memory.collage)) &&
-      (memory.collage === undefined || isCollage(memory.collage)));
+      (memory.collage === undefined || isCollage(memory.collage)) &&
+      (memory.isRetro === undefined || typeof memory.isRetro === "boolean") &&
+      (!memory.isRetro || (typeof memory.photo === "string" && memory.collage === undefined)));
 }
 
 function isCollage(value: unknown): value is Collage {

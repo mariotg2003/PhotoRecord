@@ -30,10 +30,16 @@ create table if not exists public.memories (
   photo_path text,
   photo_url text,
   collage jsonb,
+  is_retro boolean not null default false,
   created_by uuid not null default auth.uid() references auth.users (id),
   created_at timestamptz not null default now(),
-  check (photo_path is not null or photo_url is not null or collage is not null)
+  check (photo_path is not null or photo_url is not null or collage is not null),
+  constraint memories_retro_photo_check check (not is_retro or (collage is null and (photo_path is not null or photo_url is not null)))
 );
+alter table public.memories add column if not exists is_retro boolean not null default false;
+alter table public.memories drop constraint if exists memories_retro_photo_check;
+alter table public.memories add constraint memories_retro_photo_check
+  check (not is_retro or (collage is null and (photo_path is not null or photo_url is not null)));
 create index if not exists memories_date_idx on public.memories (date desc);
 
 -- Seguridad: solo los miembros leen y escriben
@@ -169,8 +175,8 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare v_amount int; v_reason text;
 begin
   if not public.is_member() then raise exception 'No autorizado'; end if;
-  v_amount := case when new.collage is null then 10 else 15 end;
-  v_reason := case when new.collage is null then 'Recuerdo guardado' else 'Collage creado' end;
+  v_amount := case when new.collage is not null then 15 when new.is_retro then 20 else 10 end;
+  v_reason := case when new.collage is not null then 'Collage creado' when new.is_retro then 'Recuerdo con cámara retro' else 'Recuerdo guardado' end;
   update public.shared_points set total_points = total_points + v_amount, updated_at = now()
     where id = (select id from public.shared_points limit 1);
   if not found then raise exception 'No existe el saldo compartido'; end if;

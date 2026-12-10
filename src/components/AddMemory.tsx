@@ -11,6 +11,7 @@ export default function AddMemory({ onClose, onSave, busy, pointsEnabled = false
   const [date, setDate] = useState(today);
   const [location, setLocation] = useState("");
   const [note, setNote] = useState("");
+  const [isRetro, setIsRetro] = useState(false);
   const [error, setError] = useState("");
   const [processing, setProcessing] = useState(false);
   const memoryId = useRef(makeId());
@@ -18,7 +19,7 @@ export default function AddMemory({ onClose, onSave, busy, pointsEnabled = false
   async function selectFile(file?: File) {
     if (!file) return;
     setProcessing(true); setError("");
-    try { setPhoto(await compressImage(file)); }
+    try { setPhoto(await compressImage(file)); setIsRetro(false); }
     catch (reason) { setError(`No se pudo procesar la foto: ${String(reason)}`); }
     finally { setProcessing(false); }
   }
@@ -29,7 +30,7 @@ export default function AddMemory({ onClose, onSave, busy, pointsEnabled = false
     }
     setError("");
     try {
-      await onSave({ id: memoryId.current, date, location: location.trim(), note: note.trim(), photo });
+      await onSave({ id: memoryId.current, date, location: location.trim(), note: note.trim(), photo, isRetro });
       onClose();
     } catch (reason) { setError(`No se pudo guardar el recuerdo: ${String(reason)}`); }
   }
@@ -42,12 +43,13 @@ export default function AddMemory({ onClose, onSave, busy, pointsEnabled = false
       </label>
       {photo && <p className="pr-helper">Pulsa la foto para cambiarla.</p>}
       <div><p className="pr-label">O ELIGE UNA FOTO DE EJEMPLO</p><div className="pr-thumbnails">
-        {samples.map((sample) => <button key={sample.label} type="button" aria-label={`Foto de ejemplo: ${sample.label}`} aria-pressed={photo === sample.uri} className={photo === sample.uri ? "pr-selected" : ""} onClick={() => setPhoto(sample.uri)}><img src={sample.uri} alt="" /></button>)}
+        {samples.map((sample) => <button key={sample.label} type="button" aria-label={`Foto de ejemplo: ${sample.label}`} aria-pressed={photo === sample.uri} className={photo === sample.uri ? "pr-selected" : ""} onClick={() => { if (photo !== sample.uri) setIsRetro(false); setPhoto(sample.uri); }}><img src={sample.uri} alt="" /></button>)}
       </div></div>
+      <label className="pr-favorite"><span><strong>Foto tomada con cámara retro</strong><small>{pointsEnabled ? `Suma ${POINTS.RETRO_BONUS} puntos extra.` : "Marca esta opción si usaste la cámara retro."}</small></span><input type="checkbox" checked={isRetro} onChange={(event) => setIsRetro(event.target.checked)} /></label>
       <label className="pr-field">FECHA<input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
       <label className="pr-field">UBICACIÓN<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="¿Dónde ocurrió?" required /></label>
       <label className="pr-field">TU NOTA<textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Escribe algo que quieras recordar..." required /></label>
-      {pointsEnabled && <p className="pr-helper">🪙 Al guardar este recuerdo: +{POINTS.MEMORY} puntos compartidos.</p>}
+      {pointsEnabled && <p className="pr-helper">🪙 Al guardar este recuerdo: +{POINTS.MEMORY + (isRetro ? POINTS.RETRO_BONUS : 0)} puntos compartidos.</p>}
       <button className="pr-button" disabled={busy || processing}>{busy ? "Guardando..." : "♡  Guardar recuerdo"}</button>
     </form>
   </Modal>;

@@ -34,6 +34,30 @@ async function setup() {
 afterEach(async () => { if (db) await db.close(); });
 
 describe("migraciones de Supabase", () => {
+  it("puntúa las fotos retro una sola vez sin modificar recuerdos anteriores ni collages", async () => {
+    await setup();
+    await db.exec(`insert into public.memories (id, date, location, note, photo_path) values ('${photo}', '2025-01-01', 'Sitio', 'Nota', 'foto.webp');`);
+    await db.exec("reset role; alter table public.memories drop column is_retro;");
+    await db.exec(script("migracion-fotos-retro.sql"));
+    await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${user}', false);`);
+    const retro = "44444444-4444-4444-8444-444444444444";
+    await db.query("insert into public.memories (id,date,location,note,photo_path,is_retro) values ($1,'2025-02-01','Sitio','Nota','retro.webp',true)", [retro]);
+    await expect(db.query("insert into public.memories (id,date,location,note,photo_path,is_retro) values ($1,'2025-02-01','Sitio','Nota','retro.webp',true)", [retro])).rejects.toThrow();
+    await db.query("insert into public.memories (id,date,location,note,photo_path,collage) values ($1,'2025-02-01','Collage','Nota','collage.png',$2::jsonb)", [collage, JSON.stringify({ photoIds: [photo] })]);
+    await expect(db.query("insert into public.memories (id,date,location,note,photo_path,collage,is_retro) values ($1,'2025-02-01','Collage','Nota','collage.png',$2::jsonb,true)", ["55555555-5555-4555-8555-555555555555", JSON.stringify({ photoIds: [photo] })])).rejects.toThrow();
+    expect((await db.query<{ total_points: number }>("select total_points from public.shared_points")).rows[0].total_points).toBe(45);
+    expect((await db.query<{ amount: number; reason: string }>("select amount, reason from public.point_transactions where source_memory_id = $1", [retro])).rows)
+      .toEqual([{ amount: 20, reason: "Recuerdo con cámara retro" }]);
+    expect((await db.query<{ is_retro: boolean }>("select is_retro from public.memories where id = $1", [photo])).rows[0].is_retro).toBe(false);
+    await db.exec("reset role");
+    await db.exec(script("migracion-fotos-retro.sql"));
+    await db.exec(script("migracion-puntos.sql"));
+    await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${user}', false);`);
+    expect((await db.query<{ total_points: number }>("select total_points from public.shared_points")).rows[0].total_points).toBe(45);
+    await db.query("insert into public.memories (id,date,location,note,photo_url,is_retro) values ($1,'2025-03-01','Sitio','Nota','https://example.invalid/foto',true)", ["66666666-6666-4666-8666-666666666666"]);
+    expect((await db.query<{ total_points: number }>("select total_points from public.shared_points")).rows[0].total_points).toBe(65);
+  }, 30000);
+
   it("otorga puntos una sola vez por inserción y bloquea canjes inactivos", async () => {
     await setup();
     await db.exec("reset role");

@@ -30,6 +30,19 @@ describe("repositorio Supabase", () => {
     expect(insert).toHaveBeenCalledTimes(1);
   });
 
+  it("guarda y recupera la marca de cámara retro", async () => {
+    const { client, insert } = fakeClient();
+    const memory = { id: "11111111-1111-4111-8111-111111111111", date: "2025-03-08", location: "Playa", note: "Hola", photo: "https://example.invalid/foto", isRetro: true };
+    await createSupabaseRepository(client).save({ albums: {}, memories: [memory] });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ is_retro: true, photo_url: memory.photo }));
+    const row = { id: memory.id, date: memory.date, location: memory.location, note: memory.note, photo_path: null, photo_url: memory.photo, collage: null, is_retro: true };
+    const readClient = { from: (table: string) => table === "albums"
+      ? { select: () => Promise.resolve({ data: [], error: null }) }
+      : { select: () => ({ order: () => Promise.resolve({ data: [row], error: null }) }) }
+    } as unknown as SupabaseClient;
+    expect((await createSupabaseRepository(readClient).load()).memories[0]).toEqual(expect.objectContaining({ isRetro: true, photo: memory.photo }));
+  });
+
   it("deja pendiente la limpieza si Storage falla y permite reintentarlo", async () => {
     const list = vi.fn()
       .mockResolvedValueOnce({ data: [{ path: "foto.webp" }], error: null })

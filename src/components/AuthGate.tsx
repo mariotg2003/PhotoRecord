@@ -4,6 +4,7 @@ import App from "../App";
 import { createPointsService } from "../data/pointsService";
 import { supabase } from "../data/supabase";
 import { createSupabaseRepository } from "../data/supabaseRepository";
+import brandImage from "../assets/photorecord.jpeg";
 
 function Login() {
   const [email, setEmail] = useState("");
@@ -22,7 +23,7 @@ function Login() {
 
   return <div className="photorecord pr-login">
     <form className="pr-form pr-login-card" onSubmit={(event) => void submit(event)}>
-      <div className="pr-brand-icon" aria-hidden="true">▣</div>
+      <div className="pr-brand-icon" aria-hidden="true"><img src={brandImage} alt="" /></div>
       <h1 className="pr-heading">PhotoRecord</h1>
       <p className="pr-helper">Un rincón solo para dos.</p>
       {error && <p className="pr-error" role="alert">{error}</p>}

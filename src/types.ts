@@ -26,6 +26,7 @@ export interface Memory {
   note: string;
   photo?: string;
   collage?: Collage;
+  isRetro?: boolean;
 }
 
 export interface Album {

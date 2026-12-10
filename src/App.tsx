@@ -12,7 +12,7 @@ import { downloadCollage, renderCollage, renderSavedCollage } from "./data/colla
 import { defaultAppearance, type Appearance } from "./data/appearance";
 import { addMemory, monthName, orderedAlbums } from "./data/domain";
 import { repository, type PhotoRecordRepository } from "./data/repository";
-import { samples } from "./data/samples";
+import brandImage from "./assets/photorecord.jpeg";
 import type { Album, AlbumWithMemories, Memory, PhotoRecordState } from "./types";
 
 const emptyState: PhotoRecordState = { albums: {}, memories: [] };
@@ -97,7 +97,7 @@ export default function App({ storage = repository, points, onSignOut }: { stora
       }
     }
     if (!points) return;
-    const earned = memory.collage ? POINTS.COLLAGE : POINTS.MEMORY;
+    const earned = memory.collage ? POINTS.COLLAGE : POINTS.MEMORY + (memory.isRetro ? POINTS.RETRO_BONUS : 0);
     try {
       await points.verifyMemoryAward(memory.id, earned);
       setBalance(await points.getBalance());
@@ -151,15 +151,18 @@ export default function App({ storage = repository, points, onSignOut }: { stora
   }
   const ready = !loading && !loadError;
   const text = appearance ?? defaultAppearance;
-  const heroMemory = data.memories.find((memory) => memory.photo || memory.collage);
 
   return <div className="photorecord">
     <div className="pr-app">
       <header className="pr-header">
-        <div className="pr-brand-icon" aria-hidden="true">▣</div>
-        <div className="pr-brand"><strong>{text.brand}</strong><small>{text.headerSubtitle}</small></div>
-        {points && <PointsBadgeHeader service={points} balance={balance} onOpenRewards={() => setModal("rewards")} />}
-        <button type="button" className="pr-collage-button" disabled={!ready} onClick={() => setModal("collage")}><span aria-hidden="true">✧</span> Crear collage</button>
+        <div className="pr-identity">
+          <div className="pr-brand-icon" aria-hidden="true"><img src={brandImage} alt="" /></div>
+          <div className="pr-brand"><strong>{text.brand}</strong><small>{text.headerSubtitle}</small></div>
+        </div>
+        <div className="pr-header-actions">
+          {points && <PointsBadgeHeader service={points} balance={balance} onOpenRewards={() => setModal("rewards")} />}
+          <button type="button" className="pr-collage-button" disabled={!ready} onClick={() => setModal("collage")}><span aria-hidden="true">✧</span> Crear collage</button>
+        </div>
         {onSignOut && <button type="button" className="pr-icon-button" aria-label="Cerrar sesión" onClick={onSignOut}>⏻</button>}
       </header>
       <main className="pr-content">
@@ -181,9 +184,7 @@ export default function App({ storage = repository, points, onSignOut }: { stora
                 </div>
                 <div className="pr-hero">
                   <div className="pr-hero-content"><small>UN LUGAR PARA RECORDAR</small><h2>Cada foto,<br />una historia ♡</h2><p>Colecciona lo bonito de cada día.</p><button type="button" onClick={() => setModal("add")}>Crear recuerdo <span>→</span></button></div>
-                  <div className="pr-hero-image">{heroMemory
-                    ? <MemoryImage memory={heroMemory} memories={data.memories} />
-                    : <img src={samples[0].uri} alt="" />}</div>
+                  <div className="pr-hero-image"><img src={brandImage} alt="" /></div>
                 </div>
               </div>
               <div className="pr-stats"><div><strong>{data.memories.length}</strong><small>RECUERDOS</small></div><div><strong>{albums.length}</strong><small>ÁLBUMES</small></div><div><strong>∞</strong><small>MOMENTOS</small></div></div>
@@ -209,7 +210,7 @@ export default function App({ storage = repository, points, onSignOut }: { stora
       </main>
       <nav className="pr-nav" aria-label="Navegación principal">
         <button type="button" className={screen === "home" ? "pr-active" : ""} aria-current={screen === "home" ? "page" : undefined} onClick={() => setScreen("home")}><span>⌂</span>Inicio</button>
-        <button type="button" className="pr-nav-add" aria-label="Añadir recuerdo" disabled={!ready} onClick={() => setModal("add")}><span className="pr-nav-add-symbol" aria-hidden="true">＋</span><span className="pr-nav-add-label" aria-hidden="true">Añadir recuerdo</span></button>
+        <button type="button" className="pr-nav-add" aria-label="Añadir recuerdo" disabled={!ready} onClick={() => setModal("add")}><span className="pr-nav-add-symbol" aria-hidden="true">＋</span><span className="pr-nav-add-label" aria-hidden="true">Añadir</span></button>
         <button type="button" className={screen === "albums" ? "pr-active" : ""} aria-current={screen === "albums" ? "page" : undefined} onClick={() => setScreen("albums")}><span>▤</span>Álbumes</button>
       </nav>
       {modal === "add" && <AddMemory busy={busy} pointsEnabled={!!points} onClose={() => setModal(null)} onSave={saveMemory} />}
@@ -218,7 +219,7 @@ export default function App({ storage = repository, points, onSignOut }: { stora
       {editingAppearance && appearance && <AppearanceModal initial={appearance} shared={!!points} onClose={() => setEditingAppearance(false)} onSave={async (next) => setAppearance(await storage.saveAppearance(appearance.revision, next))} />}
       {editing && <OrganizeAlbum album={editing} memories={data.memories} busy={busy} onClose={() => setEditing(null)} onSave={saveAlbum} onDelete={() => deleteItems(editing.memories.map((memory) => memory.id), editing.id)} />}
       {detail && <Modal title="Un momento especial" subtitle={monthName(detail.date.slice(0, 7))} onClose={() => setDetail(null)} busy={exporting || busy}>
-        <div className="pr-detail"><div ref={detailImage}><MemoryImage memory={detail} memories={data.memories} className={detail.collage ? "pr-detail-image" : "pr-detail-photo"} /></div><h3>⌖ {detail.location}</h3><p className="pr-helper">{detail.date.split("-").reverse().join(" / ")}</p><p>{detail.note}</p>
+        <div className="pr-detail"><div ref={detailImage}><MemoryImage memory={detail} memories={data.memories} className={detail.collage ? "pr-detail-image" : "pr-detail-photo"} /></div><h3>⌖ {detail.location}</h3><p className="pr-helper">{detail.date.split("-").reverse().join(" / ")}</p>{detail.isRetro && <p className="pr-helper">Foto tomada con cámara retro</p>}<p>{detail.note}</p>
           {detailError && <p className="pr-error" role="alert">{detailError}</p>}
           {detail.collage && <button type="button" className="pr-secondary-button" disabled={exporting || busy} onClick={() => void downloadDetail()}>{exporting ? "Preparando imagen..." : "Descargar collage en PNG"}</button>}
           <button type="button" className="pr-danger-button" disabled={busy || exporting} onClick={() => {

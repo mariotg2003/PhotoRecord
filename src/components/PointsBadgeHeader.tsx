@@ -20,6 +20,7 @@ export function PointsGuide() {
     <p className="pr-helper">Los dos sumáis al mismo bote. Ahora mismo estas son las acciones que dan puntos:</p>
     <ul className="pr-points-list pr-points-guide">
       <li><span>Guardar un recuerdo<small>Foto, fecha, ubicación y nota.</small></span><b className="pr-points-positive">+{POINTS.MEMORY} pts</b></li>
+      <li><span>Foto con cámara retro<small>Extra al marcar la opción al guardar un recuerdo.</small></span><b className="pr-points-positive">+{POINTS.RETRO_BONUS} pts</b></li>
       <li><span>Guardar un collage<small>Selecciona entre 2 y 4 recuerdos con foto. El collage no suma también los puntos de un recuerdo.</small></span><b className="pr-points-positive">+{POINTS.COLLAGE} pts</b></li>
       <li><span>Completar un plan canjeado<small>En Recompensas → Pendientes, marca el plan como completado.</small></span><b className="pr-points-positive">+{POINTS.COMPLETED_REWARD} pts</b></li>
     </ul>

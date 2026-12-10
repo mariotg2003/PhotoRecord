@@ -8,7 +8,7 @@ const BUCKET = "photos";
 const URL_TTL_SECONDS = 60 * 60 * 24;
 
 export interface AlbumRow { id: string; name: string; color: Album["color"]; emoji: string; description: string; favorite: boolean; cover_id: string | null }
-export interface MemoryRow { id: string; date: string; location: string; note: string; photo_path: string | null; photo_url: string | null; collage: Collage | null }
+export interface MemoryRow { id: string; date: string; location: string; note: string; photo_path: string | null; photo_url: string | null; collage: Collage | null; is_retro: boolean }
 
 export const albumFromRow = (row: AlbumRow): Album => ({
   id: row.id, name: row.name, color: row.color, emoji: row.emoji, description: row.description,
@@ -105,6 +105,7 @@ export function createSupabaseRepository(client: SupabaseClient): PhotoRecordRep
       fail("No se pudieron leer los álbumes", albumsResult.error);
       fail("No se pudieron leer los recuerdos", memoriesResult.error);
       const rows = (memoriesResult.data ?? []) as MemoryRow[];
+      if (rows.some((row) => typeof row.is_retro !== "boolean")) throw new Error("Falta la migración de fotos retro o los datos no son válidos.");
       const paths = rows.flatMap((row) => row.photo_path ? [row.photo_path] : []);
       const urls = new Map<string, string>();
       if (paths.length) {
@@ -121,7 +122,7 @@ export function createSupabaseRepository(client: SupabaseClient): PhotoRecordRep
           photo = urls.get(row.photo_path);
           if (photo) pathByUrl.set(photo, row.photo_path);
         } else if (row.photo_url) photo = row.photo_url;
-        return { id: row.id, date: row.date, location: row.location, note: row.note, photo, collage: row.collage ?? undefined };
+        return { id: row.id, date: row.date, location: row.location, note: row.note, photo, collage: row.collage ?? undefined, isRetro: row.is_retro };
       });
       const albums: Record<string, Album> = {};
       knownAlbums.clear();
@@ -146,7 +147,7 @@ export function createSupabaseRepository(client: SupabaseClient): PhotoRecordRep
         else if (memory.photo) photoUrl = memory.photo;
         const { error } = await client.from("memories").insert({
           id: memory.id, date: memory.date, location: memory.location, note: memory.note,
-          photo_path: photoPath, photo_url: photoUrl, collage: memory.collage ?? null
+          photo_path: photoPath, photo_url: photoUrl, collage: memory.collage ?? null, is_retro: memory.isRetro ?? false
         });
         if (error) {
           throw new Error(`No se pudo confirmar el guardado del recuerdo: ${error.message}.${photoPath ? " La foto puede seguir en Storage; comprueba el estado antes de reintentar." : ""}`);

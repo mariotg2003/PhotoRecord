@@ -22,6 +22,14 @@ describe("repositorio local", () => {
     expect(setItem).not.toHaveBeenCalled();
   });
 
+  it("conserva la marca retro y rechaza valores inválidos", async () => {
+    const data = { albums: {}, memories: [{ id: "a", date: "2025-03-08", location: "Playa", note: "Nota", photo: "foto", isRetro: true }] };
+    vi.stubGlobal("localStorage", { getItem: vi.fn(() => JSON.stringify(data)) });
+    expect((await repository.load()).memories[0].isRetro).toBe(true);
+    vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({ ...data, memories: [{ ...data.memories[0], isRetro: "sí" }] }));
+    await expect(repository.load()).rejects.toThrow("formato válido");
+  });
+
   it("propaga errores al guardar", async () => {
     vi.stubGlobal("localStorage", { setItem: vi.fn(() => { throw new Error("cuota"); }) });
     await expect(repository.save({ albums: {}, memories: [] })).rejects.toThrow("cuota");

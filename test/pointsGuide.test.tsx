@@ -12,6 +12,7 @@ describe("información de puntos", () => {
     expect(guide).toContain("+10 pts");
     expect(guide).toContain("+15 pts");
     expect(guide).toContain("+20 pts");
+    expect(guide).toContain("Foto con cámara retro");
     expect(guide).toContain("entre 2 y 4");
     expect(guide).toContain("35 puntos");
     expect(guide).toContain("Organizar álbumes o crear recompensas no da puntos");
@@ -19,6 +20,7 @@ describe("información de puntos", () => {
 
   it("solo anuncia puntos en los formularios cuando están disponibles", () => {
     expect(renderToStaticMarkup(<AddMemory {...callbacks} pointsEnabled />)).toContain("+10 puntos compartidos");
+    expect(renderToStaticMarkup(<AddMemory {...callbacks} pointsEnabled />)).toContain("Suma 10 puntos extra.");
     expect(renderToStaticMarkup(<CollageEditor {...callbacks} memories={[]} pointsEnabled />)).toContain("+15 puntos compartidos");
     expect(renderToStaticMarkup(<AddMemory {...callbacks} />)).not.toContain("puntos compartidos");
     expect(renderToStaticMarkup(<CollageEditor {...callbacks} memories={[]} />)).not.toContain("puntos compartidos");
