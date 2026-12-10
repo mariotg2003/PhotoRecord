@@ -53,6 +53,8 @@ La aplicación todavía **no está integrada** en WorkPanel de escritorio ni en 
 
 ## Supabase (login + base de datos)
 
+Para añadir una cuenta a una instalación ya configurada, sigue la [guía para añadir usuarios](./supabase/README-usuarios.md).
+
 Antes de actualizar una instalación existente, haz una copia de seguridad de la base de datos y de los archivos de Storage. Ejecuta cada archivo completo por separado en **Supabase > SQL Editor**, comprueba que termine sin errores y detente si alguno falla:
 
 1. Solo en un proyecto nuevo, ejecuta [supabase/schema.sql](./supabase/schema.sql). En Supabase > Authentication > Providers > Email desactiva el registro libre; crea los usuarios permitidos en Authentication > Users y añádelos a `members` con el ejemplo al final de ese archivo.
