@@ -2,6 +2,8 @@
 
 Aplicación React + TypeScript + Vite, organizada como los proyectos de WorkPanel. La interfaz se adapta a móvil, tablet y ordenador, con navegación lateral y álbumes en varias columnas en pantallas amplias. Permite guardar recuerdos por mes, personalizar álbumes y crear collages.
 
+La interfaz utiliza una paleta clara con acentos violetas y tarjetas redondeadas. La portada de inicio muestra un recuerdo guardado cuando hay fotos disponibles.
+
 ## Desarrollo
 
 Requiere Node.js compatible con Vite (20.19 o posterior). Desde esta carpeta:

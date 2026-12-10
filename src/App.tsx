@@ -151,6 +151,7 @@ export default function App({ storage = repository, points, onSignOut }: { stora
   }
   const ready = !loading && !loadError;
   const text = appearance ?? defaultAppearance;
+  const heroMemory = data.memories.find((memory) => memory.photo || memory.collage);
 
   return <div className="photorecord">
     <div className="pr-app">
@@ -180,7 +181,9 @@ export default function App({ storage = repository, points, onSignOut }: { stora
                 </div>
                 <div className="pr-hero">
                   <div className="pr-hero-content"><small>UN LUGAR PARA RECORDAR</small><h2>Cada foto,<br />una historia ♡</h2><p>Colecciona lo bonito de cada día.</p><button type="button" onClick={() => setModal("add")}>Crear recuerdo <span>→</span></button></div>
-                  <div className="pr-hero-image"><img src={samples[0].uri} alt="" /></div>
+                  <div className="pr-hero-image">{heroMemory
+                    ? <MemoryImage memory={heroMemory} memories={data.memories} />
+                    : <img src={samples[0].uri} alt="" />}</div>
                 </div>
               </div>
               <div className="pr-stats"><div><strong>{data.memories.length}</strong><small>RECUERDOS</small></div><div><strong>{albums.length}</strong><small>ÁLBUMES</small></div><div><strong>∞</strong><small>MOMENTOS</small></div></div>
